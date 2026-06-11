@@ -1,0 +1,1 @@
+Run `source ~/UCB_CS168_25Spring/venv/bin/activate` to activate virtual environment before you try to run a Python script.
