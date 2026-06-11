@@ -25,11 +25,11 @@ class DVRouter(DVRouterBase):
     # -----------------------------------------------
     # At most one of these should ever be on at once
     SPLIT_HORIZON = False
-    POISON_REVERSE = False
+    POISON_REVERSE = True
     # -----------------------------------------------
 
     # Determines if you send poison for expired routes
-    POISON_EXPIRED = False
+    POISON_EXPIRED = True
 
     # Determines if you send updates when a link comes up
     SEND_ON_LINK_UP = False
@@ -77,7 +77,7 @@ class DVRouter(DVRouterBase):
         assert port in self.ports.get_all_ports(), "Link should be up, but is not."
 
         ##### Begin Stage 1 #####
-
+        self.table[host] = TableEntry(dst=host, port=port, latency=self.ports.get_latency(port), expire_time=FOREVER)
         ##### End Stage 1 #####
 
     def handle_data_packet(self, packet, in_port):
@@ -92,7 +92,10 @@ class DVRouter(DVRouterBase):
         """
         
         ##### Begin Stage 2 #####
-
+        dst = packet.dst
+        if dst in self.table.keys(): # 判断目的地是否在路由的转发表中
+            if self.table[dst].latency < INFINITY: # 仅在成本小于无穷大时才转发数据包
+                self.send(packet, self.table[dst].port)
         ##### End Stage 2 #####
 
     def send_routes(self, force=False, single_port=None):
@@ -108,7 +111,31 @@ class DVRouter(DVRouterBase):
         """
         
         ##### Begin Stages 3, 6, 7, 8, 10 #####
-
+        ## Begin Stage 3 ##
+        all_ports = self.ports.get_all_ports()
+        all_dsts = list(self.table.keys())
+        # Stage 8
+        for dst in all_dsts:
+            if self.table[dst].latency >= INFINITY:
+                self.table[dst] = TableEntry(
+                    dst=dst,
+                    port=self.table[dst].port,
+                    latency=INFINITY,
+                    expire_time=self.table[dst].expire_time+self.ROUTE_TTL
+                )
+        for port in all_ports:
+            for dst in all_dsts:
+                if self.SPLIT_HORIZON: # Stage 6A
+                    if self.table[dst].port != port:
+                        self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+                elif self.POISON_REVERSE: # Stage 6B
+                    if self.table[dst].port == port:
+                        self.send_route(port=port, dst=dst, latency=INFINITY)
+                    else:
+                        self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+                else:
+                    self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+        ## End Stage 3 ##
         ##### End Stages 3, 6, 7, 8, 10 #####
 
     def expire_routes(self):
@@ -116,10 +143,21 @@ class DVRouter(DVRouterBase):
         Clears out expired routes from table.
         accordingly.
         """
-        
-        ##### Begin Stages 5, 9 #####
-
-        ##### End Stages 5, 9 #####
+        ##### Begin Stage 5, 9 #####
+        all_dsts = list(self.table.keys())
+        for dst in all_dsts:
+            if self.table[dst].expire_time < api.current_time():
+                if self.POISON_EXPIRED:
+                    self.table[dst] = TableEntry(
+                        dst=dst,
+                        port=self.table[dst].port,
+                        latency=INFINITY,
+                        expire_time=self.table[dst].expire_time+self.ROUTE_TTL
+                    )
+                else:
+                    self.table.pop(dst)
+                    self.log("Route to {} expired".format(dst))
+        ##### End Stage 5, 9 #####
 
     def handle_route_advertisement(self, route_dst, route_latency, port):
         """
@@ -132,7 +170,18 @@ class DVRouter(DVRouterBase):
         """
         
         ##### Begin Stages 4, 10 #####
-
+        ## Begin Stage 4 ## 实则是更新转发表
+        if route_dst not in self.table.keys() \
+        or self.table[route_dst].port == port \
+        or self.ports.get_latency(port) + route_latency < self.table[route_dst].latency:
+            self.table[route_dst] = TableEntry(
+                dst=route_dst,
+                port=port,
+                latency=self.ports.get_latency(port) + route_latency,
+                expire_time=api.current_time() + self.ROUTE_TTL
+            )
+            return
+        ## End Stage 4 ##
         ##### End Stages 4, 10 #####
 
     def handle_link_up(self, port, latency):

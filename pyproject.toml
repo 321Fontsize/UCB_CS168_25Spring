@@ -1,10 +1,12 @@
 [project]
-name = "proj1"
+name = "ucb-cs168-25spring"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "setuptools<82",
+]
 
 [index]
 url = "https://pypi.tuna.tsinghua.edu.cn/simple/"

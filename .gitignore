@@ -1,4 +1,6 @@
-.vscode
+.agents/
+.codex/
+.vscode/
 
 *__pycache__/
 *.pyc
