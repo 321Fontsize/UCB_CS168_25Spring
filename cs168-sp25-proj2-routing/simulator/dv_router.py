@@ -114,27 +114,21 @@ class DVRouter(DVRouterBase):
         ## Begin Stage 3 ##
         all_ports = self.ports.get_all_ports()
         all_dsts = list(self.table.keys())
-        # Stage 8
-        for dst in all_dsts:
-            if self.table[dst].latency >= INFINITY:
-                self.table[dst] = TableEntry(
-                    dst=dst,
-                    port=self.table[dst].port,
-                    latency=INFINITY,
-                    expire_time=self.table[dst].expire_time+self.ROUTE_TTL
-                )
         for port in all_ports:
             for dst in all_dsts:
                 if self.SPLIT_HORIZON: # Stage 6A
                     if self.table[dst].port != port:
-                        self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+                        self.send_route(port=port, dst=dst, 
+                                        latency=self.table[dst].latency if self.table[dst].latency < INFINITY else INFINITY)
                 elif self.POISON_REVERSE: # Stage 6B
                     if self.table[dst].port == port:
                         self.send_route(port=port, dst=dst, latency=INFINITY)
                     else:
-                        self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+                        self.send_route(port=port, dst=dst, 
+                                        latency=self.table[dst].latency if self.table[dst].latency < INFINITY else INFINITY)
                 else:
-                    self.send_route(port=port, dst=dst, latency=self.table[dst].latency)
+                    self.send_route(port=port, dst=dst, 
+                                    latency=self.table[dst].latency if self.table[dst].latency < INFINITY else INFINITY)
         ## End Stage 3 ##
         ##### End Stages 3, 6, 7, 8, 10 #####
 
@@ -152,7 +146,7 @@ class DVRouter(DVRouterBase):
                         dst=dst,
                         port=self.table[dst].port,
                         latency=INFINITY,
-                        expire_time=self.table[dst].expire_time+self.ROUTE_TTL
+                        expire_time=api.current_time()+self.ROUTE_TTL
                     )
                 else:
                     self.table.pop(dst)
