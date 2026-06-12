@@ -47,7 +47,7 @@ class IPv4:
         self.header_len = int(bit_string[4:8], 2)*4
         self.tos = int(bit_string[8:16], 2)                         # buffer[1]
         self.length = int(bit_string[16:32], 2)                     # buffer[2:4]
-        self.id = int(bit_string[32:38], 2)                         # buffer[4:6]
+        self.id = int(bit_string[32:48], 2)                         # buffer[4:6]
         self.flags = int(bit_string[48:48+3], 2)
         self.frag_offset = int(bit_string[51:64], 2)
         self.ttl = int(bit_string[64:72], 2)                        # buffer[8]
@@ -168,8 +168,8 @@ def traceroute(sendsock: util.Socket, recvsock: util.Socket, ip: str) \
                 if icmp.type == 11 and icmp.code == 0:  # ICMP Time exceeded
                     if ip1.src not in cur_routers:
                         cur_routers.append(ip1.src)
-                elif icmp.type == 3 and icmp.code == 3:  # Destination unreachable (port unreachable)
-                    cur_routers.append(ip1.src)
+                elif icmp.type == 3 and icmp.code == 3 and ip1.src == ip:
+                    cur_routers = [ip]
                     util.print_result(cur_routers, ttl)
                     discoverd_routers.append(cur_routers) # The last hop
                     return discoverd_routers
